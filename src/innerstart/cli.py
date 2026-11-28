@@ -14,6 +14,7 @@ from . import __version__
 from .io import load_genbank, read_tsv, tsv, fasta, digest, download, fetch_assembly
 from .taxonomy import prepare
 from .peaks import read_wig, call_peaks, STARTS
+from .processed import call_processed_peaks, read_signal
 from .ortholog import collect, align
 from .analysis import amino, observe, summarize, window_data, rbs_summary, match_background, usage_expectation
 
@@ -63,6 +64,38 @@ def demo(args):
     LOG.info("Fetched E. coli Ribo-RET: %d exploratory candidates, reference=%s", len(candidates), assembly[".gbff"])
 
 
+def call_processed(args):
+    out = Path(args.out)
+    if out.exists() and any(out.iterdir()):
+        raise FileExistsError(f"Output directory must be empty: {out}")
+    contig_lengths = {}
+    genes, excluded = load_genbank(args.reference, contig_lengths)
+    if not genes:
+        raise ValueError("No valid CDS in reference")
+    tracks, sources = {}, {}
+    for strand, label, path in [(1, "+", args.plus), (-1, "-", args.minus)]:
+        if path:
+            multiplier = -1 if strand == -1 and args.minus_is_negative else 1
+            tracks[strand] = read_signal(path, contig_lengths, multiplier=multiplier)
+            sources[label] = {"path": path, "sha256": digest(path), "contigs": sorted(tracks[strand]), "multiplier": multiplier}
+    out.mkdir(parents=True, exist_ok=True)
+    candidates, n_evaluated = call_processed_peaks(
+        genes, tracks, out, min_signal=args.min_signal, min_prominence=args.min_prominence,
+        prominence_window=args.prominence_window, offset=args.offset,
+        peak_tolerance=args.peak_tolerance, min_codon_position=args.min_codon_position,
+    )
+    tsv(out / "excluded_reference_CDS.tsv", excluded, ["locus_tag", "reason"])
+    json_file(out / "peak_calling.json", {
+        "version": __version__, "input_level": "user_processed_signal", "sources": sources,
+        "reference": {"path": args.reference, "sha256": digest(args.reference)},
+        "peak_parameters": {name: getattr(args, name) for name in ["min_signal", "min_prominence", "prominence_window", "offset", "peak_tolerance", "min_codon_position"]},
+        "processing_note": args.processing_note,
+        "uncovered_bases": "zero",
+        "n_evaluated_sites": n_evaluated, "n_candidates": len(candidates),
+    })
+    LOG.info("Found %d candidate(s) among %d sites on supplied strands/contigs; see %s", len(candidates), n_evaluated, out / "candidates.tsv")
+
+
 def validate_candidates(rows, genes):
     identifiers = set()
     for row in rows:
@@ -108,7 +141,7 @@ def analyze(args):
         candidates = []
         for codon in sorted(STARTS):
             group = [r for r in all_candidates if r["start_codon"] == codon]
-            candidates.extend(sorted(group, key=lambda x: -float(x.get("ret_rpm", 0)))[:args.top_per_codon])
+            candidates.extend(sorted(group, key=lambda row: -float(row.get("peak_signal") or row.get("ret_rpm") or 0))[:args.top_per_codon])
     manifest = read_tsv(args.genomes)
     if not manifest:
         raise ValueError("Empty genome manifest")
@@ -254,6 +287,20 @@ def main():
     p.add_argument("--min-local", type=float, default=3)
     p.add_argument("--offset", type=int, choices=range(4), help="P-site coordinate offset downstream of start, default: calibrate 0..3")
     p.set_defaults(func=demo)
+    p = sub.add_parser("call-peaks", help="Call internal start candidates from user-processed, strand-specific signal")
+    p.add_argument("--reference", required=True, help="GenBank reference used for the signal coordinates")
+    p.add_argument("--plus", help="Processed positive-strand WIG, bedGraph, TSV or CSV (optionally .gz)")
+    p.add_argument("--minus", help="Processed negative-strand WIG, bedGraph, TSV or CSV (optionally .gz)")
+    p.add_argument("--minus-is-negative", action="store_true", help="Invert the entire minus track if minus-strand peaks were exported as negative values")
+    p.add_argument("--min-signal", required=True, type=float, help="Positive summit height threshold in supplied signal units")
+    p.add_argument("--min-prominence", type=float, default=0, help="Minimum summit prominence in supplied signal units")
+    p.add_argument("--prominence-window", type=int, default=31, help="Odd width in nt for local prominence (default: 31)")
+    p.add_argument("--offset", type=int, default=0, help="Expected signal position relative to the first codon base, in coding orientation (default: 0)")
+    p.add_argument("--peak-tolerance", type=int, default=2, help="Maximum distance in nt between expected position and summit (default: 2)")
+    p.add_argument("--min-codon-position", type=int, default=2, help="First 1-based CDS codon position to test (default: 2)")
+    p.add_argument("--processing-note", help="Record pre-processing details, such as Gaussian sigma and baseline correction")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=call_processed)
     p = sub.add_parser("analyze", help="Reciprocal orthologs, codon alignments, descriptive controls and figures")
     p.add_argument("--reference", required=True, help="Annotated complete reference GenBank[.gz], bacterial code 11")
     p.add_argument("--candidates", required=True)
@@ -275,6 +322,15 @@ def main():
     p.set_defaults(func=analyze)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    if args.command == "call-peaks":
+        if not (args.plus or args.minus) or (args.minus_is_negative and not args.minus):
+            parser.error("call-peaks needs --plus or --minus; --minus-is-negative needs --minus")
+        if not np.isfinite(args.min_signal) or args.min_signal <= 0 or not np.isfinite(args.min_prominence) or args.min_prominence < 0:
+            parser.error("--min-signal must be finite and positive; --min-prominence must be finite and non-negative")
+        if args.prominence_window < 3 or args.prominence_window % 2 == 0:
+            parser.error("--prominence-window must be an odd integer of at least 3")
+        if args.peak_tolerance < 0 or args.min_codon_position < 2:
+            parser.error("--peak-tolerance must be non-negative; --min-codon-position must be at least 2")
     if getattr(args, "threads", 1) < 1 or getattr(args, "background_genes", 0) < 0 or getattr(args, "top_per_codon", 0) < 0:
         parser.error("threads must be positive and subset sizes non-negative")
     for option in ["min_identity", "min_coverage", "ambiguity_ratio", "aa_tolerance", "identity_tolerance"]:

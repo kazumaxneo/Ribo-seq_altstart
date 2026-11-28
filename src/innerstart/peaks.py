@@ -8,6 +8,14 @@ STARTS = {"ATG", "GTG", "TTG"}
 
 def read_wig(path):
     tracks = defaultdict(dict)
+    for chrom, start, end, value in wig_intervals(path):
+        for pos in range(start, end):
+            tracks[chrom][pos + 1] = abs(value)
+    return tracks
+
+
+def wig_intervals(path):
+    """Read WIG values with their sign and yield zero-based half-open intervals."""
     chrom, pos, step, span = None, 0, 1, 1
     fixed = False
     with opener(path) as handle:
@@ -30,11 +38,9 @@ def read_wig(path):
             else:
                 p, v = line.split()
                 pos, value = int(p), float(v)
-            for p in range(pos, pos + span):
-                tracks[chrom][p] = abs(value)
+            yield chrom, pos - 1, pos - 1 + span, value
             if fixed:
                 pos += step
-    return tracks
 
 
 def track_for(tracks, contig):

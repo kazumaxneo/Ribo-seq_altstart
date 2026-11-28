@@ -57,6 +57,21 @@ innerstart analyze --reference data/demo/reference/GCF_000005845.2.gbff --candid
 
 ## 自分のinner peak結果を入力する
 
+ガウス平滑化、薬剤処理と対照の差し引き、一律のベースライン補正などを手元で済ませた場合は、**補正後の信号をそのまま** `call-peaks` に渡せます。`call-peaks` の入力は補正後トラックと参照GenBankです。入力した値を使い、正の局所ピークから同一フレームの内部ATG・GTG・TTG候補を抽出します。
+
+```bash
+innerstart call-peaks --reference reference.gbff --plus corrected_plus.bedgraph.gz --minus corrected_minus.bedgraph.gz --min-signal 20 --min-prominence 10 --offset 0 --processing-note 'Gaussian smoothing; treated minus control; subtract 100' --out peaks
+innerstart analyze --reference reference.gbff --candidates peaks/candidates.tsv --genomes data/family/genomes.tsv --out results/processed
+```
+
+- 正鎖は `--plus`、逆鎖は `--minus` で指定します。片鎖だけでも使えます。両方指定した場合は鎖ごとに探索します。ファイルに登場するコンティグを対象とし、その中の値が省略された座標は0として扱います。コンティグ名は参照GenBankと一致させてください。
+- WIG（fixedStep・variableStep、1-based）、bedGraph（0-based、終端を含まない）、または1塩基ごとのTSV/CSV（列名 `contig`, `position`, `signal`、位置は1-based）に対応します。圧縮ファイルは末尾に `.gz` を付けます。**負値も保持**します。描画のために逆鎖の符号を反転して保存したデータでは、`--minus-is-negative` で逆鎖全体の符号を戻せます。
+- `--min-signal` はピーク頂点の高さ、`--min-prominence` は周辺の谷に対する頂点の突出量です。どちらも補正後トラックの単位です。例の20・10は入力データに応じて調整してください。突出量の計算範囲は `--prominence-window`（既定31 nt）です。
+- `--offset 0` は、信号の座標が開始コドン先頭に対応する場合の設定です。5′末端のカウントなどを渡す場合は、既知の開始位置でずれを確かめ、翻訳方向での符号付き距離を指定してください。`--peak-tolerance` は期待位置から頂点までの許容距離（既定±2 nt）、`--min-codon-position 9` はCDS先頭付近を除く指定です。許容範囲内に複数のコドンがあると、同じ頂点が複数候補に対応する場合があります。
+- `candidates.tsv` はそのまま保存性解析に使えます。全探索位置と判定は `all_internal_start_sites.tsv`、使用ファイルのSHA256、閾値、`--processing-note` は `peak_calling.json` に記録します。候補が0件の場合も、同じ形式のファイルを作成します。
+
+すでに開始コドンの座標を決めた候補表がある場合は、そのTSVを直接 `analyze` に渡すこともできます。
+
 注釈付きの全長ゲノムGenBankと、次の列を含むTSVを渡します。既存ピーク検出器の結果をこの形式に変換すれば、ピーク検出を再実行する必要はありません。
 
 ```text

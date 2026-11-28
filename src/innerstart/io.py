@@ -103,10 +103,12 @@ class Gene:
         return self.positions[codon_index * 3] + 1
 
 
-def load_genbank(path):
+def load_genbank(path, contig_lengths=None):
     genes, excluded = {}, []
     with opener(path) as handle:
         for record in SeqIO.parse(handle, "genbank"):
+            if contig_lengths is not None:
+                contig_lengths[record.id] = len(record)
             for feature in record.features:
                 if feature.type != "CDS":
                     continue
