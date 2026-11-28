@@ -1,0 +1,17 @@
+name: innerstart
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.11
+  - biopython>=1.83
+  - numpy
+  - pandas
+  - scipy
+  - matplotlib-base
+  - logomaker
+  - mafft=7
+  - blast>=2.15
+  - prodigal=2.6
+  - pytest
+  - pip

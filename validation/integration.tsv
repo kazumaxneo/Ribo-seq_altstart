@@ -1,0 +1,19 @@
+peak_id	contig	genome_position_1based	strand	panel_svg	data_directory	species_conditional_conservation	difference_from_same_CDS
+b0130_383	NC_000913.3	146227	+	candidates/b0130_383/comparison.svg	candidates/b0130_383		
+b0192_2	NC_000913.3	215272	+	candidates/b0192_2/comparison.svg	candidates/b0192_2		
+b0281_26	NC_000913.3	297021	-	candidates/b0281_26/comparison.svg	candidates/b0281_26		
+b0460_56	NC_000913.3	480143	-	candidates/b0460_56/comparison.svg	candidates/b0460_56		
+b0604_201	NC_000913.3	637973	-	candidates/b0604_201/comparison.svg	candidates/b0604_201		
+b1874_216	NC_000913.3	1958621	-	candidates/b1874_216/comparison.svg	candidates/b1874_216		
+b2011_2	NC_000913.3	2082759	+	candidates/b2011_2/comparison.svg	candidates/b2011_2		
+b2592_149	NC_000913.3	2733729	-	candidates/b2592_149/comparison.svg	candidates/b2592_149	0.7	0.3148148148148148
+b2812_3	NC_000913.3	2945836	-	candidates/b2812_3/comparison.svg	candidates/b2812_3	1.0	1.0
+b2958_2	NC_000913.3	3101620	-	candidates/b2958_2/comparison.svg	candidates/b2958_2		
+b3168_158	NC_000913.3	3315543	-	candidates/b3168_158/comparison.svg	candidates/b3168_158	1.0	0.4
+b3212_2	NC_000913.3	3354728	+	candidates/b3212_2/comparison.svg	candidates/b3212_2	1.0	0.8888888888888888
+b3833_2	NC_000913.3	4018858	+	candidates/b3833_2/comparison.svg	candidates/b3833_2	0.0	0.0
+b4049_7	NC_000913.3	4261687	+	candidates/b4049_7/comparison.svg	candidates/b4049_7		
+b4201_99	NC_000913.3	4425814	+	candidates/b4201_99/comparison.svg	candidates/b4201_99	0.9	0.55
+b4224_36	NC_000913.3	4448552	+	candidates/b4224_36/comparison.svg	candidates/b4224_36	0.0	
+b4235_5	NC_000913.3	4457971	+	candidates/b4235_5/comparison.svg	candidates/b4235_5		
+b4360_2	NC_000913.3	4600186	-	candidates/b4360_2/comparison.svg	candidates/b4360_2		

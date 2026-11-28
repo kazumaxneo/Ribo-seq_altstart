@@ -1,0 +1,24 @@
+{
+  "gtdb_release": "232",
+  "taxonomy_path": "GTDB_R232/taxonomy/bac120_taxonomy_r232_reps.tsv",
+  "taxonomy_sha256": "548f4a6530ee0338068dc56ee6a409f0e89ca6bb3ce6d5210eaed0f7c777afd6",
+  "rank": "family",
+  "taxon": "Enterobacteriaceae",
+  "max_genomes": 12,
+  "per_species": 1,
+  "selected_accessions": [
+    "RS_GCF_001922585.1",
+    "RS_GCF_010131535.1",
+    "GB_GCA_033977085.1",
+    "RS_GCF_020268605.1",
+    "GB_GCA_900635495.1",
+    "GB_GCA_000307305.1",
+    "RS_GCF_003751845.1",
+    "RS_GCF_001269425.1",
+    "RS_GCF_004343195.1",
+    "RS_GCF_023585825.1",
+    "RS_GCF_003666245.1",
+    "RS_GCF_000007365.1"
+  ],
+  "selection_method": "deterministic_genus_round_robin_sorted_names"
+}

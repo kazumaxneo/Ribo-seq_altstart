@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.png binary
+*.tsv -text whitespace=cr-at-eol
+*.gz binary

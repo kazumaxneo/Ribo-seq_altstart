@@ -1,0 +1,18 @@
+{
+  "passed": true,
+  "n_candidates": 24,
+  "n_evaluated_candidates": 18,
+  "n_summary_rows": 48,
+  "n_genomes": 12,
+  "checks": [
+    "candidate_counts",
+    "proportion_ranges",
+    "ATG_NA",
+    "codon_denominators",
+    "conditional_rates",
+    "45bp_windows",
+    "base_frequency_sums",
+    "background_exclusion",
+    "figure_files"
+  ]
+}

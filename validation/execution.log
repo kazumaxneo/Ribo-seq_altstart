@@ -1,0 +1,55 @@
+2026-11-28 11:56:52,690 Predicting genes and reciprocal full-length orthologs for 12 genomes
+2026-11-28 11:56:52,693 Full-length reciprocal search: RS_GCF_001922585.1
+2026-11-28 11:57:03,488 Full-length reciprocal search: RS_GCF_010131535.1
+2026-11-28 11:57:19,527 Full-length reciprocal search: GB_GCA_033977085.1
+2026-11-28 11:57:31,102 Full-length reciprocal search: RS_GCF_020268605.1
+2026-11-28 11:57:39,594 Full-length reciprocal search: GB_GCA_900635495.1
+2026-11-28 11:57:52,828 Full-length reciprocal search: GB_GCA_000307305.1
+2026-11-28 11:58:02,662 Full-length reciprocal search: RS_GCF_003751845.1
+2026-11-28 11:58:16,994 Full-length reciprocal search: RS_GCF_001269425.1
+2026-11-28 11:58:19,019 Full-length reciprocal search: RS_GCF_004343195.1
+2026-11-28 11:58:31,093 Full-length reciprocal search: RS_GCF_023585825.1
+2026-11-28 11:58:33,332 Full-length reciprocal search: RS_GCF_003666245.1
+2026-11-28 11:58:44,591 Full-length reciprocal search: RS_GCF_000007365.1
+2026-11-28 11:58:46,731 Aligning b0049 (2/54; 11 orthologs)
+2026-11-28 11:58:46,939 Aligning b0130 (3/54; 3 orthologs)
+2026-11-28 11:58:47,132 Aligning b0192 (5/54; 2 orthologs)
+2026-11-28 11:58:47,278 Aligning b0281 (6/54; 1 orthologs)
+2026-11-28 11:58:47,434 Aligning b0407 (7/54; 12 orthologs)
+2026-11-28 11:58:47,591 Aligning b0460 (8/54; 8 orthologs)
+2026-11-28 11:58:47,742 Aligning b0470 (9/54; 6 orthologs)
+2026-11-28 11:58:48,021 Aligning b0522 (11/54; 8 orthologs)
+2026-11-28 11:58:48,205 Aligning b0604 (12/54; 2 orthologs)
+2026-11-28 11:58:48,348 Aligning b0880 (13/54; 9 orthologs)
+2026-11-28 11:58:48,484 Aligning b1511 (16/54; 2 orthologs)
+2026-11-28 11:58:48,649 Aligning b1621 (17/54; 3 orthologs)
+2026-11-28 11:58:48,842 Aligning b1831 (18/54; 8 orthologs)
+2026-11-28 11:58:48,996 Aligning b1874 (20/54; 9 orthologs)
+2026-11-28 11:58:49,190 Aligning b1972 (21/54; 7 orthologs)
+2026-11-28 11:58:49,351 Aligning b2011 (22/54; 10 orthologs)
+2026-11-28 11:58:49,616 Aligning b2530 (24/54; 12 orthologs)
+2026-11-28 11:58:49,842 Aligning b2579 (25/54; 9 orthologs)
+2026-11-28 11:58:49,976 Aligning b2592 (26/54; 10 orthologs)
+2026-11-28 11:58:50,378 Aligning b2812 (29/54; 8 orthologs)
+2026-11-28 11:58:50,554 Aligning b2958 (30/54; 9 orthologs)
+2026-11-28 11:58:50,726 Aligning b3133 (31/54; 2 orthologs)
+2026-11-28 11:58:50,872 Aligning b3144 (32/54; 1 orthologs)
+2026-11-28 11:58:51,056 Aligning b3165 (33/54; 11 orthologs)
+2026-11-28 11:58:51,205 Aligning b3168 (34/54; 8 orthologs)
+2026-11-28 11:58:51,560 Aligning b3212 (35/54; 7 orthologs)
+2026-11-28 11:58:52,156 Aligning b3238 (36/54; 5 orthologs)
+2026-11-28 11:58:52,308 Aligning b3311 (37/54; 12 orthologs)
+2026-11-28 11:58:52,449 Aligning b3367 (38/54; 1 orthologs)
+2026-11-28 11:58:52,587 Aligning b3533 (39/54; 4 orthologs)
+2026-11-28 11:58:52,894 Aligning b3654 (41/54; 8 orthologs)
+2026-11-28 11:58:53,132 Aligning b3656 (42/54; 1 orthologs)
+2026-11-28 11:58:53,306 Aligning b3833 (43/54; 11 orthologs)
+2026-11-28 11:58:53,493 Aligning b4049 (44/54; 9 orthologs)
+2026-11-28 11:58:53,703 Aligning b4087 (45/54; 2 orthologs)
+2026-11-28 11:58:53,866 Aligning b4094 (46/54; 1 orthologs)
+2026-11-28 11:58:53,999 Aligning b4201 (47/54; 10 orthologs)
+2026-11-28 11:58:54,161 Aligning b4224 (48/54; 1 orthologs)
+2026-11-28 11:58:54,298 Aligning b4235 (49/54; 11 orthologs)
+2026-11-28 11:58:54,546 Aligning b4360 (50/54; 5 orthologs)
+2026-11-28 11:58:54,695 Aligning b4558 (52/54; 2 orthologs)
+2026-11-28 11:59:08,089 Wrote results/validated_release/summary.tsv (24 candidates)

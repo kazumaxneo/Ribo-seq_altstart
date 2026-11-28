@@ -1,0 +1,57 @@
+{
+  "study": "GSE122129",
+  "ret_sample": "GSM3455900",
+  "control_sample": "GSM3455899",
+  "reference": "GCF_000005845.2 / U00096.3",
+  "input_level": "author_processed_P_site_RPM_not_raw_reads",
+  "sources": [
+    {
+      "role": "geo_metadata",
+      "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE122nnn/GSE122129/soft/GSE122129_family.soft.gz",
+      "path": "data/demo/GSE122129_family.soft.gz",
+      "sha256": "4a496a2b70f02ae996f361691eb7babc31fb86e09db113fc543a16244ecba7a2"
+    },
+    {
+      "role": "ret_F",
+      "url": "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM3455nnn/GSM3455900/suppl/GSM3455900_RET_BWK_U00096_3_F.wig.gz",
+      "path": "data/demo/tracks/GSM3455900_RET_BWK_U00096_3_F.wig.gz",
+      "sha256": "e02123fbe335afb8b8b49f9027605d82a7859c624c45999e00c9dc102beea268"
+    },
+    {
+      "role": "ret_R",
+      "url": "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM3455nnn/GSM3455900/suppl/GSM3455900_RET_BWK_U00096_3_R.wig.gz",
+      "path": "data/demo/tracks/GSM3455900_RET_BWK_U00096_3_R.wig.gz",
+      "sha256": "5e309fd1600b76c7553cd42afa0359b2d158e63c1fe31b4427fb64db5d8ac602"
+    },
+    {
+      "role": "control_F",
+      "url": "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM3455nnn/GSM3455899/suppl/GSM3455899_No_Drug_BWK_U00096_3_F.wig.gz",
+      "path": "data/demo/tracks/GSM3455899_No_Drug_BWK_U00096_3_F.wig.gz",
+      "sha256": "1a4994ee88a4a652c6ed9efc484c929f1ee6e9128f3f07ffa1d3cc74a1e88146"
+    },
+    {
+      "role": "control_R",
+      "url": "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM3455nnn/GSM3455899/suppl/GSM3455899_No_Drug_BWK_U00096_3_R.wig.gz",
+      "path": "data/demo/tracks/GSM3455899_No_Drug_BWK_U00096_3_R.wig.gz",
+      "sha256": "7d77541dada31ac6e92bf4978f691aed8ac5ff863340a81860798b13c0821422"
+    }
+  ],
+  "peak_parameters": {
+    "offset_nt_in_translation_direction": 0,
+    "annotated_start_offset_scores": {
+      "-3": 0.0,
+      "-2": 0.0,
+      "-1": 0.0,
+      "0": 229926.6505448511,
+      "1": 78363.18110224982,
+      "2": 24772.333803679816,
+      "3": 13905.160880149906
+    },
+    "min_rpm": 10,
+    "min_ratio_pseudocount_1": 5,
+    "min_local_pseudocount_1": 3,
+    "note": "Exploratory calls from processed P-site RPM; not a replicated differential test. WIG absent positions assumed zero."
+  },
+  "n_candidates": 24,
+  "caveat": "Study BWK is BW25113 delta tolC, while authors mapped to U00096.3 (MG1655). Keep the author's coordinate reference; strain-specific alleles/deletions require separate checking. No biological replicates in this pair."
+}
