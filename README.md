@@ -1,4 +1,4 @@
-# Inner Start Conservation
+# Ribo-seq_altstart
 
 Call bacterial internal translation start candidates from Ribo-seq signal, plot the evidence, and compare in-frame start codons across a GTDB taxon.
 
@@ -7,8 +7,8 @@ Call bacterial internal translation start candidates from Ribo-seq signal, plot 
 Tested on Linux. The conservation workflow requires BLAST+, MAFFT, and Prodigal.
 
 ```bash
-git clone https://github.com/kazumaxneo/inner-start-conservation.git
-cd inner-start-conservation
+git clone https://github.com/kazumaxneo/Ribo-seq_altstart.git
+cd Ribo-seq_altstart
 mamba env create -f environment.yml
 mamba activate innerstart
 pip install --no-deps -e .
