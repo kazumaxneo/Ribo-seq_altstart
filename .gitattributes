@@ -1,4 +1,5 @@
 * text=auto eol=lf
 *.png binary
-*.tsv -text whitespace=cr-at-eol
+# Preserve raw TSV bytes, including trailing delimiters that represent NA cells.
+*.tsv -text -whitespace
 *.gz binary
