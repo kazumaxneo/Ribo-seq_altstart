@@ -11,7 +11,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 import numpy as np
 from . import __version__
-from .io import load_genbank, read_tsv, tsv, fasta, digest, download, fetch_assembly
+from .io import load_genbank, read_tsv, tsv, fasta, digest, download, fetch_assembly, opener
 from .taxonomy import prepare
 from .peaks import read_wig, call_peaks, STARTS
 from .processed import call_processed_peaks, read_signal
@@ -94,6 +94,64 @@ def call_processed(args):
         "n_evaluated_sites": n_evaluated, "n_candidates": len(candidates),
     })
     LOG.info("Found %d candidate(s) among %d sites on supplied strands/contigs; see %s", len(candidates), n_evaluated, out / "candidates.tsv")
+
+
+def plot_peaks(args):
+    from Bio import SeqIO
+    from .peak_plots import plot_peak
+
+    out = Path(args.out)
+    if out.exists() and any(out.iterdir()):
+        raise FileExistsError(f"Output directory must be empty: {out}")
+    lengths = {}
+    genes, _ = load_genbank(args.reference, lengths)
+    rows = read_tsv(args.candidates)
+    if args.peak_id:
+        wanted = set(args.peak_id)
+        rows = [row for row in rows if row["peak_id"] in wanted]
+        missing = wanted - {row["peak_id"] for row in rows}
+        if missing:
+            raise ValueError(f"Peak IDs absent from the candidate table: {', '.join(sorted(missing))}")
+    if not rows:
+        raise ValueError("No candidates to plot")
+    validate_candidates(rows, genes)
+
+    tracks = {}
+    for strand, tag in [("+", "plus"), ("-", "minus")]:
+        if not any(row["strand"] == strand for row in rows):
+            continue
+        path = getattr(args, tag)
+        if not path:
+            raise ValueError(f"Processed signal required for the {tag} strand; pass --{tag}")
+        sign = -1 if tag == "minus" and args.minus_is_negative else 1
+        tracks[strand] = {"processed": read_signal(path, lengths, multiplier=sign)}
+        for kind in ["treated", "control"]:
+            path = getattr(args, f"{kind}_{tag}")
+            if path:
+                sign = -1 if tag == "minus" and args.raw_minus_is_negative else 1
+                tracks[strand][kind] = read_signal(path, lengths, multiplier=sign)
+
+    contigs = {row["contig"] for row in rows}
+    with opener(args.reference) as handle:
+        records = {record.id: record for record in SeqIO.parse(handle, "genbank") if record.id in contigs}
+    for row in rows:
+        if not row.get("peak_position"):
+            raise ValueError(f"{row['peak_id']}: peak_position is required in the candidate table from call-peaks")
+        contig = row["contig"]
+        if not 1 <= int(row["peak_position"]) <= lengths[contig]:
+            raise ValueError(f"{row['peak_id']}: peak_position is outside reference contig {contig}")
+        for kind, contig_tracks in tracks[row["strand"]].items():
+            if contig not in contig_tracks:
+                raise ValueError(f"{row['peak_id']}: contig {contig} is absent from the {kind} track")
+
+    out.mkdir(parents=True, exist_ok=True)
+    for row in rows:
+        contig = row["contig"]
+        track = tracks[row["strand"]]
+        plot_peak(row, genes[row["locus_tag"]], records[contig], track["processed"][contig],
+                  track.get("treated", {}).get(contig), track.get("control", {}).get(contig),
+                  out / f"{row['peak_id']}.{args.format}", args.flank_fraction, args.zoom_nt)
+    LOG.info("Saved %d peak plot(s) to %s", len(rows), out)
 
 
 def validate_candidates(rows, genes):
@@ -301,6 +359,21 @@ def main():
     p.add_argument("--processing-note", help="Record pre-processing details, such as Gaussian sigma and baseline correction")
     p.add_argument("--out", required=True)
     p.set_defaults(func=call_processed)
+    p = sub.add_parser("plot-peaks", help="Save Ribo-seq signal, six-frame ORFs and a sequence close-up for each candidate")
+    p.add_argument("--reference", required=True, help="GenBank reference used for peak calling")
+    p.add_argument("--candidates", required=True, help="candidates.tsv from call-peaks")
+    for strand in ["plus", "minus"]:
+        p.add_argument(f"--{strand}", help=f"Processed {strand}-strand signal used for call-peaks")
+        p.add_argument(f"--treated-{strand}", help=f"Original drug-treated {strand}-strand signal (optional)")
+        p.add_argument(f"--control-{strand}", help=f"Original untreated {strand}-strand signal (optional)")
+    p.add_argument("--minus-is-negative", action="store_true", help="Invert the supplied processed minus-strand track")
+    p.add_argument("--raw-minus-is-negative", action="store_true", help="Invert supplied treated and untreated minus-strand tracks")
+    p.add_argument("--peak-id", action="append", help="Plot only this peak ID; repeat to select multiple candidates")
+    p.add_argument("--flank-fraction", type=float, default=.05, help="Flanking sequence per side as a fraction of the CDS length (default: .05)")
+    p.add_argument("--zoom-nt", type=int, default=15, help="Bases on either side of the start (default: 15)")
+    p.add_argument("--format", choices=["png", "svg"], default="png")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=plot_peaks)
     p = sub.add_parser("analyze", help="Reciprocal orthologs, codon alignments, descriptive controls and figures")
     p.add_argument("--reference", required=True, help="Annotated complete reference GenBank[.gz], bacterial code 11")
     p.add_argument("--candidates", required=True)
@@ -331,6 +404,9 @@ def main():
             parser.error("--prominence-window must be an odd integer of at least 3")
         if args.peak_tolerance < 0 or args.min_codon_position < 2:
             parser.error("--peak-tolerance must be non-negative; --min-codon-position must be at least 2")
+    if args.command == "plot-peaks":
+        if not 0 <= args.flank_fraction <= 1 or not 2 <= args.zoom_nt <= 40:
+            parser.error("--flank-fraction must be between 0 and 1; --zoom-nt must be between 2 and 40")
     if getattr(args, "threads", 1) < 1 or getattr(args, "background_genes", 0) < 0 or getattr(args, "top_per_codon", 0) < 0:
         parser.error("threads must be positive and subset sizes non-negative")
     for option in ["min_identity", "min_coverage", "ambiguity_ratio", "aa_tolerance", "identity_tolerance"]:

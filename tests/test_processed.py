@@ -40,6 +40,18 @@ def test_processed_signal_cli_to_candidate_input(tmp_path, monkeypatch):
     assert provenance["n_candidates"] == 2
     assert provenance["sources"]["-"]["multiplier"] == -1
 
+    figures = tmp_path / "figures"
+    monkeypatch.setattr(sys, "argv", ["innerstart", "plot-peaks", "--reference", str(reference),
+                                    "--candidates", str(out / "candidates.tsv"), "--minus", str(minus),
+                                    "--minus-is-negative", "--treated-minus", str(minus),
+                                    "--raw-minus-is-negative", "--peak-id", "minus_2", "--format", "svg",
+                                    "--out", str(figures)])
+    main()
+    assert [p.name for p in figures.iterdir()] == ["minus_2.svg"]
+    rendered = (figures / "minus_2.svg").read_text(encoding="utf-8")
+    for label in ("Internal start candidate", "Drug treated", "Processed signal", "Six frames", "Coding (−) ←", "Internal ORF (3 aa)"):
+        assert label in rendered
+
 
 def test_processed_wig_signs_and_coordinate_system(tmp_path):
     wig = tmp_path / "track.wig"
