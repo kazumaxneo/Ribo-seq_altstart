@@ -11,9 +11,10 @@ from pathlib import Path
 from datetime import datetime, timezone
 import numpy as np
 from . import __version__
+from .genetic_code import STARTS, START_CODON_SYNONYMS
 from .io import load_genbank, read_tsv, tsv, fasta, digest, download, fetch_assembly, opener
 from .taxonomy import prepare
-from .peaks import read_wig, call_peaks, STARTS
+from .peaks import read_wig, call_peaks
 from .processed import call_processed_peaks, read_signal
 from .ortholog import collect, align
 from .analysis import amino, observe, summarize, window_data, rbs_summary, match_background, usage_expectation
@@ -83,12 +84,13 @@ def call_processed(args):
         genes, tracks, out, min_signal=args.min_signal, min_prominence=args.min_prominence,
         prominence_window=args.prominence_window, offset=args.offset,
         peak_tolerance=args.peak_tolerance, min_codon_position=args.min_codon_position,
+        signal_kind=args.signal_kind,
     )
     tsv(out / "excluded_reference_CDS.tsv", excluded, ["locus_tag", "reason"])
     json_file(out / "peak_calling.json", {
         "version": __version__, "input_level": "user_processed_signal", "sources": sources,
         "reference": {"path": args.reference, "sha256": digest(args.reference)},
-        "peak_parameters": {name: getattr(args, name) for name in ["min_signal", "min_prominence", "prominence_window", "offset", "peak_tolerance", "min_codon_position"]},
+        "peak_parameters": {name: getattr(args, name) for name in ["signal_kind", "min_signal", "min_prominence", "prominence_window", "offset", "peak_tolerance", "min_codon_position"]},
         "processing_note": args.processing_note,
         "uncovered_bases": "zero",
         "n_evaluated_sites": n_evaluated, "n_candidates": len(candidates),
@@ -98,6 +100,7 @@ def call_processed(args):
 
 def plot_peaks(args):
     from Bio import SeqIO
+    from .domains import DOMAIN_FIELDS, DomainProjection, read_interproscan_tsv, run_interproscan
     from .peak_plots import plot_peak
 
     out = Path(args.out)
@@ -145,12 +148,42 @@ def plot_peaks(args):
                 raise ValueError(f"{row['peak_id']}: contig {contig} is absent from the {kind} track")
 
     out.mkdir(parents=True, exist_ok=True)
+    annotation = args.interproscan_tsv
+    provenance = {}
+    if args.run_interproscan:
+        nextflow = shutil.which(args.nextflow)
+        if not nextflow:
+            raise RuntimeError("Nextflow executable not found. Install Nextflow or pass --nextflow.")
+        selected = sorted({row["locus_tag"] for row in rows})
+        annotation, command = run_interproscan(
+            out / "interproscan", {locus: genes[locus].aa for locus in selected},
+            nextflow=str(Path(nextflow).resolve()), profile=args.interproscan_profile,
+            version=args.interproscan_version, data=args.interproscan_data,
+            release=args.interpro_release, applications=args.interproscan_applications, cpus=args.interproscan_cpus,
+        )
+        provenance["command"] = command
+    domain_hits = None
+    if annotation:
+        domain_hits = read_interproscan_tsv(annotation, {locus: gene.aa for locus, gene in genes.items()})
+        provenance.update(interproscan_tsv=str(annotation), sha256=digest(annotation))
+        json_file(out / "domain_annotation.json", provenance)
+    summary = []
     for row in rows:
         contig = row["contig"]
         track = tracks[row["strand"]]
+        domains = None
+        if domain_hits is not None:
+            domains = [DomainProjection(hit, row["cds_codon_position"]) for hit in domain_hits.get(row["locus_tag"], ())]
+            site = dict(peak_id=row["peak_id"], locus_tag=row["locus_tag"], internal_start_aa=row["cds_codon_position"])
+            if domains:
+                summary.extend(dict(site, **domain.table_row()) for domain in domains)
+            else:
+                summary.append(dict(site, status="no_reported_match"))
         plot_peak(row, genes[row["locus_tag"]], records[contig], track["processed"][contig],
                   track.get("treated", {}).get(contig), track.get("control", {}).get(contig),
-                  out / f"{row['peak_id']}.{args.format}", args.flank_fraction, args.zoom_nt)
+                  out / f"{row['peak_id']}.{args.format}", args.flank_fraction, args.zoom_nt, domains=domains)
+    if domain_hits is not None:
+        tsv(out / "domain_effects.tsv", summary, DOMAIN_FIELDS)
     LOG.info("Saved %d peak plot(s) to %s", len(rows), out)
 
 
@@ -167,7 +200,7 @@ def validate_candidates(rows, genes):
             raise ValueError(f"Not an internal coding position: {row['peak_id']}")
         codon = gene.nt[index*3:index*3+3]
         if codon not in STARTS:
-            raise ValueError(f"Not ATG/GTG/TTG: {row['peak_id']}: {codon}")
+            raise ValueError(f"Not a bacterial code 11 start codon: {row['peak_id']}: {codon}")
         expected = {"start_codon": codon, "cds_codon_position": index+1, "contig": gene.contig, "strand": "+" if gene.strand == 1 else "-"}
         for key, value in expected.items():
             if row.get(key) not in {None, "", str(value), value}:
@@ -274,9 +307,12 @@ def analyze(args):
             if record.id in complete:
                 seq = str(record.seq).upper()
                 counts.update(seq[j:j+3] for j in range(3, len(seq)-3, 3))
-        for codon in ["GTG", "GTC", "GTA", "GTT", "TTG", "TTA", "CTG", "CTC", "CTA", "CTT"]:
-            total = sum(v for c, v in counts.items() if amino(c) == amino(codon))
-            usage.append({"accession": genome["accession"], "species": genome["species"], "codon": codon, "amino_acid": amino(codon), "codon_count": counts[codon], "amino_acid_count": total, "within_amino_acid_frequency": counts[codon]/total if total else None})
+        amino_acid_counts = Counter()
+        for codon, count in counts.items():
+            amino_acid_counts[amino(codon)] += count
+        for codon, aa in START_CODON_SYNONYMS:
+            total = amino_acid_counts[aa]
+            usage.append({"accession": genome["accession"], "species": genome["species"], "codon": codon, "amino_acid": aa, "codon_count": counts[codon], "amino_acid_count": total, "within_amino_acid_frequency": counts[codon]/total if total else None})
     tsv(out / "genome_codon_usage.tsv", usage)
     tsv(out / "background_sites.tsv", [{**r, "species_set": json.dumps(r["species_set"])} for r in all_backgrounds])
     summaries, integration = [], []
@@ -352,14 +388,16 @@ def main():
     p.add_argument("--minus-is-negative", action="store_true", help="Invert the entire minus track if minus-strand peaks were exported as negative values")
     p.add_argument("--min-signal", required=True, type=float, help="Positive summit height threshold in supplied signal units")
     p.add_argument("--min-prominence", type=float, default=0, help="Minimum summit prominence in supplied signal units")
-    p.add_argument("--prominence-window", type=int, default=31, help="Odd width in nt for local prominence (default: 31)")
-    p.add_argument("--offset", type=int, default=0, help="Expected signal position relative to the first codon base, in coding orientation (default: 0)")
-    p.add_argument("--peak-tolerance", type=int, default=2, help="Maximum distance in nt between expected position and summit (default: 2)")
+    p.add_argument("--signal-kind", choices=["position", "footprint-coverage"], default="position",
+                   help="Match read-end/P-site summits or regions of full-footprint coverage")
+    p.add_argument("--prominence-window", type=int, help="Odd width in nt for local prominence (default: 31 for position, 101 for coverage)")
+    p.add_argument("--offset", type=int, help="Position mode offset in the coding direction (default: 0)")
+    p.add_argument("--peak-tolerance", type=int, help="Position mode summit tolerance in nt (default: 2)")
     p.add_argument("--min-codon-position", type=int, default=2, help="First 1-based CDS codon position to test (default: 2)")
     p.add_argument("--processing-note", help="Record pre-processing details, such as Gaussian sigma and baseline correction")
     p.add_argument("--out", required=True)
     p.set_defaults(func=call_processed)
-    p = sub.add_parser("plot-peaks", help="Save Ribo-seq signal, six-frame ORFs and a sequence close-up for each candidate")
+    p = sub.add_parser("plot-peaks", help="Save Ribo-seq signal, six-frame ORFs, optional protein domains and a sequence close-up")
     p.add_argument("--reference", required=True, help="GenBank reference used for peak calling")
     p.add_argument("--candidates", required=True, help="candidates.tsv from call-peaks")
     for strand in ["plus", "minus"]:
@@ -372,6 +410,17 @@ def main():
     p.add_argument("--flank-fraction", type=float, default=.05, help="Flanking sequence per side as a fraction of the CDS length (default: .05)")
     p.add_argument("--zoom-nt", type=int, default=15, help="Bases on either side of the start (default: 15)")
     p.add_argument("--format", choices=["png", "svg"], default="png")
+    annotation = p.add_mutually_exclusive_group()
+    annotation.add_argument("--interproscan-tsv", help="Protein InterProScan 5/6 TSV, using reference locus tags as FASTA IDs")
+    annotation.add_argument("--run-interproscan", action="store_true", help="Run local InterProScan 6 before plotting")
+    p.add_argument("--nextflow", default="nextflow", help="Nextflow executable for --run-interproscan")
+    p.add_argument("--interproscan-profile", default="docker", help="Nextflow execution profile for InterProScan (default: docker)")
+    p.add_argument("--interproscan-version", default="6.0.0", help="InterProScan 6 workflow revision (default: 6.0.0)")
+    p.add_argument("--interpro-release", default="108.0", help="InterPro data release for the workflow (default: 108.0)")
+    p.add_argument("--interproscan-data", help="InterProScan database directory (default: download under the output directory)")
+    p.add_argument("--interproscan-applications", default="Pfam,PROSITE-profiles,PROSITE-patterns",
+                   help="Comma-separated InterProScan applications (default: Pfam,PROSITE-profiles,PROSITE-patterns)")
+    p.add_argument("--interproscan-cpus", type=int, default=2, help="Threads per InterProScan task (default: 2)")
     p.add_argument("--out", required=True)
     p.set_defaults(func=plot_peaks)
     p = sub.add_parser("analyze", help="Reciprocal orthologs, codon alignments, descriptive controls and figures")
@@ -398,6 +447,13 @@ def main():
     if args.command == "call-peaks":
         if not (args.plus or args.minus) or (args.minus_is_negative and not args.minus):
             parser.error("call-peaks needs --plus or --minus; --minus-is-negative needs --minus")
+        coverage = args.signal_kind == "footprint-coverage"
+        if coverage and (args.offset is not None or args.peak_tolerance is not None):
+            parser.error("--offset and --peak-tolerance apply only to position mode")
+        if args.prominence_window is None:
+            args.prominence_window = 101 if coverage else 31
+        args.offset = 0 if args.offset is None else args.offset
+        args.peak_tolerance = (0 if coverage else 2) if args.peak_tolerance is None else args.peak_tolerance
         if not np.isfinite(args.min_signal) or args.min_signal <= 0 or not np.isfinite(args.min_prominence) or args.min_prominence < 0:
             parser.error("--min-signal must be finite and positive; --min-prominence must be finite and non-negative")
         if args.prominence_window < 3 or args.prominence_window % 2 == 0:
@@ -407,6 +463,8 @@ def main():
     if args.command == "plot-peaks":
         if not 0 <= args.flank_fraction <= 1 or not 2 <= args.zoom_nt <= 40:
             parser.error("--flank-fraction must be between 0 and 1; --zoom-nt must be between 2 and 40")
+        if args.interproscan_cpus < 1:
+            parser.error("--interproscan-cpus must be positive")
     if getattr(args, "threads", 1) < 1 or getattr(args, "background_genes", 0) < 0 or getattr(args, "top_per_codon", 0) < 0:
         parser.error("threads must be positive and subset sizes non-negative")
     for option in ["min_identity", "min_coverage", "ambiguity_ratio", "aa_tolerance", "identity_tolerance"]:

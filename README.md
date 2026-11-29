@@ -2,6 +2,8 @@
 
 Find candidate internal translation starts in bacterial Ribo-seq data, inspect their peaks, and compare start codons across species.
 
+The search covers all seven start codons in bacterial translation table 11: `ATG`, `GTG`, `TTG`, `CTG`, `ATT`, `ATC`, and `ATA`.
+
 <a name="call-and-plot-peaks"></a>
 
 ## Case A — Find candidates from Ribo-seq tracks

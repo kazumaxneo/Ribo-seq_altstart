@@ -4,6 +4,7 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 from Bio.SeqFeature import SeqFeature, FeatureLocation, CompoundLocation
 from Bio import SeqIO
+from innerstart.genetic_code import START_CODON_SYNONYMS
 from innerstart.io import Gene, load_genbank
 from innerstart.taxonomy import select
 from innerstart.ortholog import project_alignment, unambiguous, read_blast
@@ -57,6 +58,16 @@ def test_ttg_all_six_leucine_codons():
     result = summarize(observations({c: 1 for c in ["TTG", "TTA", "CTT", "CTC", "CTA", "CTG"]}), "TTG")
     assert result["conditional_start_conservation"] == pytest.approx(1/6)
     assert result["amino_acid_conservation"] == 1
+
+
+def test_rare_bacterial_starts_in_conservation_and_codon_usage():
+    rows = observations({"ATT": 2, "ATC": 1, "ATA": 1, "CTG": 1, "GTT": 1})
+    result = summarize(rows, "ATT")
+    assert result["conditional_start_conservation"] == .5
+    assert result["start_compatible_fraction"] == pytest.approx(5/6)
+    usage = {row["accession"]: .3 for row in rows}
+    assert usage_expectation(rows, "ATA", usage, "species") == pytest.approx(.3)
+    assert {codon for codon, aa in START_CODON_SYNONYMS if aa == "I"} == {"ATA", "ATC", "ATT"}
 
 
 @pytest.mark.parametrize("strand", [1, -1])

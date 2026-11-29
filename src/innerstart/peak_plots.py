@@ -1,15 +1,17 @@
 """Ribo-seq signal, candidate ORF and sequence views along one genomic axis."""
 
+from textwrap import shorten
+
 import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.patches import FancyArrow
 from matplotlib.ticker import FuncFormatter, MaxNLocator
 
-from .peaks import STARTS
+from .genetic_code import BACTERIAL_CODE, STARTS
 
 
-STOP_CODONS = {"TAA", "TAG", "TGA"}
+STOP_CODONS = frozenset(BACTERIAL_CODE.stop_codons)
 BASES = set("ACGT")
 COMPLEMENT = str.maketrans("ACGTRYMKBDHVN", "TGCAYRKMVHDBN")
 TREATED = "#236a94"
@@ -17,6 +19,7 @@ CONTROL = "#8793a2"
 PROCESSED = "#20837b"
 ANNOTATED = "#516984"
 CANDIDATE = "#981f54"
+DOMAIN_COLORS = {"retained": "#216974", "truncated": "#99540b", "lost": "#596477"}
 
 
 def frame_orfs(sequence, left, right, strand, contig_length, min_codons=20):
@@ -65,7 +68,58 @@ def raw_signal(ax, positions, offsets, treated, control):
             ax.step(positions, values[offsets], where="mid", color=color, linewidth=.9, label=label)
 
 
-def plot_peak(row, gene, record, processed, treated, control, outfile, flank_fraction, zoom_nt):
+def coding_segments(gene, first_aa, last_aa, along_cds):
+    """Project inclusive protein coordinates onto contiguous coding segments."""
+    positions = gene.positions[(first_aa - 1) * 3:last_aa * 3]
+    if not positions:
+        return
+    first = previous = along_cds(positions[0] + 1)
+    for base in positions[1:]:
+        coordinate = along_cds(base + 1)
+        if coordinate - previous != gene.strand:
+            yield min(first, previous) - .5, max(first, previous) + .5
+            first = coordinate
+        previous = coordinate
+    yield min(first, previous) - .5, max(first, previous) + .5
+
+
+def plot_domains(ax, gene, projections, start, along_cds):
+    ax.set_title("Protein domains and motifs", loc="left", fontsize=10, fontweight="bold", pad=5)
+    ax.set_ylim(max(1, len(projections)) - .32, -.86)
+    ax.set_yticks([])
+    ax.spines[["top", "left", "right"]].set_visible(False)
+    start_line(ax, start)
+    if not projections:
+        ax.text(.015, .42, "No matches in InterProScan results", transform=ax.transAxes,
+                va="center", fontsize=9, color=CONTROL)
+        return
+
+    for lane, projection in enumerate(projections):
+        hit, status = projection.hit, projection.status
+        color = DOMAIN_COLORS[status]
+        if lane % 2 == 0:
+            ax.axhspan(lane - .68, lane + .32, color="#f7f8fa", zorder=0)
+        for lo, hi in coding_segments(gene, 1, len(gene.aa), along_cds):
+            ax.hlines(lane, lo, hi, color="#d2dae3", linewidth=1, zorder=1)
+        for lo, hi in coding_segments(gene, hit.start, min(hit.end, projection.start_aa - 1), along_cds):
+            ax.broken_barh([(lo, hi - lo)], (lane - .16, .32), facecolor="#e4e8ed",
+                           edgecolor="#7b8594", linewidth=.65, hatch="///", zorder=3)
+        if projection.retained_aa:
+            for lo, hi in coding_segments(gene, projection.retained_start, hit.end, along_cds):
+                ax.broken_barh([(lo, hi - lo)], (lane - .16, .32), facecolor=color, linewidth=0, zorder=3)
+        name = shorten(hit.label, width=72, placeholder="…")
+        label = f"{name}  ·  {hit.interpro or hit.accession}  ·  aa {hit.start}–{hit.end}"
+        badge = status.capitalize()
+        if status == "truncated":
+            badge += f" ({projection.retained_aa}/{hit.end - hit.start + 1} aa retained)"
+        coordinates = ax.get_yaxis_transform()
+        ax.text(.008, lane - .29, label, transform=coordinates, va="bottom", fontsize=8.3,
+                color="#242b37", zorder=7, backgroundcolor="white")
+        ax.text(.992, lane - .29, badge, transform=coordinates, ha="right", va="bottom",
+                fontsize=8.3, weight="bold", color=color, zorder=7, backgroundcolor="white")
+
+
+def plot_peak(row, gene, record, processed, treated, control, outfile, flank_fraction, zoom_nt, domains=None):
     dna = str(record.seq).upper()
     circular = record.annotations.get("topology") == "circular"
     n = len(dna)
@@ -88,6 +142,12 @@ def plot_peak(row, gene, record, processed, treated, control, outfile, flank_fra
     if circular:
         shift_to_summit = (shift_to_summit + n // 2) % n - n // 2
     summit = start + shift_to_summit
+    coverage = row.get("signal_kind") == "footprint-coverage"
+    if coverage:
+        region_lo = summit + int(row["peak_left"]) - actual_summit
+        region_hi = summit + int(row["peak_right"]) - actual_summit
+    else:
+        region_lo = region_hi = summit
     span = abs(stop_end - annotated_start) + 1
     flank = round(span * flank_fraction)
     if circular:
@@ -96,7 +156,7 @@ def plot_peak(row, gene, record, processed, treated, control, outfile, flank_fra
     if not circular:
         left, right = max(left, 1), min(right, n)
     # Keep the called summit in view even when a supplied offset reaches beyond the CDS.
-    left, right = min(left, summit), max(right, summit)
+    left, right = min(left, region_lo), max(right, region_hi)
     positions = np.arange(left, right + 1)
     offsets = (positions - 1) % n
     frame = (start - 1) % 3 if strand == 1 else (n - start) % 3
@@ -108,17 +168,30 @@ def plot_peak(row, gene, record, processed, treated, control, outfile, flank_fra
     name = next(locus_names, gene.id)
     with_raw = treated is not None or control is not None
 
-    fig = Figure(figsize=(12.7, 9.4 if with_raw else 8.0), facecolor="white")
+    height = 9.4 if with_raw else 8.0
+    tracks_height = 3 if with_raw else 2.5
+    track_sizes = [1.22, 1, .62, 1.62] if with_raw else [1.19, .62, 1.62]
+    if domains is not None:
+        domain_height = .56 + .35 * max(1, len(domains))
+        track_sizes.append(domain_height / 1.2)
+        tracks_height += domain_height / 1.55
+        height += domain_height
+    fig = Figure(figsize=(12.7, height), facecolor="white")
     FigureCanvasAgg(fig)
-    layout = fig.add_gridspec(2, 1, height_ratios=[3 if with_raw else 2.5, 1],
+    layout = fig.add_gridspec(2, 1, height_ratios=[tracks_height, 1],
                              left=.108, right=.962, top=.88, bottom=.111, hspace=.32)
-    overview = layout[0].subgridspec(4 if with_raw else 3, 1,
-                                   height_ratios=[1.22, 1, .62, 1.62] if with_raw else [1.19, .62, 1.62], hspace=.18)
+    overview = layout[0].subgridspec(len(track_sizes), 1, height_ratios=track_sizes, hspace=.18)
     detail = layout[1].subgridspec(2, 1, height_ratios=[1, .88], hspace=.045)
     main = fig.add_subplot(overview[0])
     corrected = fig.add_subplot(overview[1], sharex=main) if with_raw else main
-    cds = fig.add_subplot(overview[-2], sharex=main)
-    frames = fig.add_subplot(overview[-1], sharex=main)
+    cds = fig.add_subplot(overview[2 if with_raw else 1], sharex=main)
+    frames = fig.add_subplot(overview[3 if with_raw else 2], sharex=main)
+    axis_with_genome_labels = frames
+    if domains is not None:
+        axis_with_genome_labels = fig.add_subplot(overview[-1], sharex=main)
+        plot_domains(axis_with_genome_labels, gene, domains, start, along_cds)
+        frames.tick_params(axis="x", bottom=False, labelbottom=False)
+        frames.spines["bottom"].set_visible(False)
     zoom = fig.add_subplot(detail[0])
     bases = fig.add_subplot(detail[1], sharex=zoom)
 
@@ -126,14 +199,19 @@ def plot_peak(row, gene, record, processed, treated, control, outfile, flank_fra
     fig.text(.109, .913, f"{row['peak_id']}  /  {gene.contig}  /  {'forward' if strand == 1 else 'reverse'} strand", size=10, color="#485466")
     fig.text(.962, .95, f"{row['start_codon']}  ·  {actual_start:,} bp", ha="right", size=13, weight="bold", color=CANDIDATE)
 
+    raw_label = "Footprint\ncoverage" if coverage else "Input signal"
+    processed_label = "Processed\ncoverage" if coverage else "Processed signal"
     if with_raw:
         raw_signal(main, positions, offsets, treated, control)
         main.legend(loc="upper left", frameon=False, ncol=2, handlelength=1.4)
-        style_signal(main, "Input signal")
+        style_signal(main, raw_label)
     corrected.axhline(0, color=CONTROL, linewidth=.8, linestyle=(0, (2, 2)))
     corrected.plot(positions, processed[offsets], color=PROCESSED, linewidth=1)
     corrected.scatter([summit], [processed[actual_summit - 1]], color=CANDIDATE, s=17, zorder=6)
-    style_signal(corrected, "Processed signal")
+    style_signal(corrected, processed_label)
+    if coverage:
+        for ax in {main, corrected, zoom}:
+            ax.axvspan(region_lo - .5, region_hi + .5, color="#d8eeeb", alpha=.65, linewidth=0, zorder=0)
     for ax in {main, corrected, cds, frames}:
         start_line(ax, start)
     for ax in {main, corrected}:
@@ -163,13 +241,13 @@ def plot_peak(row, gene, record, processed, treated, control, outfile, flank_fra
     frames.set_ylabel("Six frames", fontsize=9)
     frames.tick_params(axis="y", length=0)
     frames.get_yticklabels()[selected_lane].set(color=CANDIDATE, weight="bold")
-    frames.set_xlabel(f"Genome position (1-based)  /  CDS with {flank_fraction:.1%} flanks per side where available", fontsize=9)
-    frames.xaxis.set_major_locator(MaxNLocator(nbins=7, integer=True))
-    frames.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{genome_coordinate(round(x)):,}"))
+    axis_with_genome_labels.set_xlabel(f"Genome position (1-based)  /  CDS with {flank_fraction:.1%} flanks per side where available", fontsize=9)
+    axis_with_genome_labels.xaxis.set_major_locator(MaxNLocator(nbins=7, integer=True))
+    axis_with_genome_labels.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{genome_coordinate(round(x)):,}"))
     frames.spines[["top", "left", "right"]].set_visible(False)
     frames.set_xlim(left, right)
 
-    zoom_left, zoom_right = min(start - zoom_nt, summit - 2), max(start + zoom_nt, summit + 2)
+    zoom_left, zoom_right = min(start - zoom_nt, region_lo - 2), max(start + zoom_nt, region_hi + 2)
     if not circular:
         zoom_left, zoom_right = max(1, zoom_left), min(n, zoom_right)
     zoom_positions = np.arange(zoom_left, zoom_right + 1)
@@ -180,13 +258,14 @@ def plot_peak(row, gene, record, processed, treated, control, outfile, flank_fra
         start_line(ax, start)
     if with_raw:
         raw_signal(zoom, zoom_positions, zoom_offsets, treated, control)
-        style_signal(zoom, "Input signal")
+        style_signal(zoom, raw_label)
     else:
         zoom.axhline(0, color=CONTROL, linewidth=.8, linestyle=(0, (2, 2)))
         zoom.plot(zoom_positions, processed[zoom_offsets], color=PROCESSED, linewidth=1.2, marker=".", markersize=3)
-        style_signal(zoom, "Processed signal")
-    summit_track = treated if treated is not None else control if control is not None else processed
-    zoom.scatter([summit], [summit_track[actual_summit - 1]], color=CANDIDATE, s=19, zorder=6)
+        style_signal(zoom, processed_label)
+    if not coverage or not with_raw:
+        summit_track = treated if treated is not None else control if control is not None else processed
+        zoom.scatter([summit], [summit_track[actual_summit - 1]], color=CANDIDATE, s=19, zorder=6)
     zoom.set_title("Peak and genomic sequence", loc="left", fontsize=10, weight="bold")
     zoom.set_xlim(zoom_left - .5, zoom_right + .5)
     bases.set(ylim=(-.45, 1.6), yticks=[1, 0], yticklabels=["Reference (+)", "Coding (−) ←" if strand == -1 else "Coding (+) →"])
@@ -208,5 +287,9 @@ def plot_peak(row, gene, record, processed, treated, control, outfile, flank_fra
     bases.set_xticks(coordinates, [f"{genome_coordinate(p):,}" for p in coordinates])
     bases.spines[:].set_visible(False)
     bases.tick_params(axis="both", length=0, labelsize=8)
-    fig.text(.108, .048, "Pale arrows show complete predicted ORFs of at least 20 aa. Arrows point in the translation direction.", size=8.5, color="#485466")
+    caption = ("Teal shading shows the coverage peak region. The dashed line marks the candidate codon."
+               if coverage else "Pale arrows show complete predicted ORFs of at least 20 aa. Arrows point in the translation direction.")
+    if domains:
+        caption += "\nHatched domain segments lie before the candidate start."
+    fig.text(.108, .048, caption, size=8.5, color="#485466")
     fig.savefig(outfile, dpi=160, facecolor="white")

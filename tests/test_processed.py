@@ -64,3 +64,42 @@ def test_processed_csv_rejects_out_of_reference_position(tmp_path):
     csv.write_text("contig,position,signal\nchr,7,30\n")
     with pytest.raises(ValueError, match="invalid interval"):
         read_signal(csv, {"chr": 6})
+
+
+@pytest.mark.parametrize("strand", [1, -1])
+def test_full_footprint_coverage_calls_the_region_not_an_offset(tmp_path, monkeypatch, strand):
+    expected_codons = ["GTG", "CTG", "ATT", "ATC", "TTG", "ATA", "ATG"]
+    cds = Seq("ATG" + "GCT" * 8 + "".join(expected_codons) + "GCT" * 6 + "GTG" + "GCT" + "TAA")
+    length = len(cds)
+    record = SeqRecord(cds if strand == 1 else cds.reverse_complement(), id="chr", annotations={"molecule_type": "DNA"})
+    record.features = [SeqFeature(FeatureLocation(0, length, strand), type="CDS",
+                                  qualifiers={"locus_tag": ["gene"]})]
+    reference = tmp_path / "reference.gbff"
+    SeqIO.write(record, reference, "genbank")
+    coverage = tmp_path / "full.bedgraph"
+    if strand == 1:
+        coverage.write_text("chr\t20\t50\t25\n")
+        signal_args = ["--plus", str(coverage)]
+        expected_starts, expected_peak = tuple(range(28, 47, 3)), (21, 35, 50)
+    else:
+        coverage.write_text(f"chr\t{length - 50}\t{length - 20}\t-25\n")
+        signal_args = ["--minus", str(coverage), "--minus-is-negative"]
+        expected_starts = tuple(length - offset for offset in range(27, 46, 3))
+        expected_peak = (length - 49, length - 35, length - 20)
+    output = tmp_path / "calls"
+    monkeypatch.setattr(sys, "argv", ["innerstart", "call-peaks", "--reference", str(reference),
+                                     *signal_args, "--signal-kind", "footprint-coverage",
+                                     "--min-signal", "20", "--min-prominence", "10", "--out", str(output)])
+    main()
+    called = read_tsv(output / "candidates.tsv")
+    assert [r["start_codon"] for r in called] == expected_codons
+    assert tuple(int(r["genome_position"]) for r in called) == expected_starts
+    assert {tuple(int(r[field]) for field in ("peak_left", "peak_position", "peak_right")) for r in called} == {expected_peak}
+    folder = tmp_path / "figures"
+    monkeypatch.setattr(sys, "argv", ["innerstart", "plot-peaks", "--reference", str(reference),
+                                     "--candidates", str(output / "candidates.tsv"), *signal_args,
+                                     "--peak-id", "gene_10", "--format", "svg", "--out", str(folder)])
+    main()
+    rendered = (folder / "gene_10.svg").read_text(encoding="utf-8")
+    assert "Processed" in rendered and "coverage" in rendered
+    assert "Teal shading shows the coverage peak region" in rendered

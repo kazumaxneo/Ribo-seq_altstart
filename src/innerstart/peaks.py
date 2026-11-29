@@ -1,9 +1,8 @@
 """Conservative exploratory candidates from strand-specific P-site RPM WIGs."""
 from collections import defaultdict
 import numpy as np
+from .genetic_code import STARTS
 from .io import opener, tsv
-
-STARTS = {"ATG", "GTG", "TTG"}
 
 
 def read_wig(path):

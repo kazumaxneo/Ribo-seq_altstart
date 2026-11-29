@@ -2,13 +2,13 @@
 import json
 from collections import Counter, defaultdict
 import numpy as np
-from Bio.Seq import Seq
+from .genetic_code import CODON_AMINO_ACIDS, STARTS
 
 BASES = set("ACGT")
 
 
 def amino(codon):
-    return str(Seq(codon).translate(table=11)) if len(codon) == 3 and not set(codon) - BASES else None
+    return CODON_AMINO_ACIDS.get(codon)
 
 
 def ratio(numerator, denominator):
@@ -62,7 +62,7 @@ def summarize(observations, reference_codon, unit="sequence"):
     aa = amino(reference_codon)
     same = sum(n for c, n in counts.items() if amino(c) == aa)
     exact = counts[reference_codon]
-    startable = sum(n for c, n in counts.items() if c in {"ATG", "GTG", "TTG"})
+    startable = sum(n for c, n in counts.items() if c in STARTS)
     out = {"n_orthologs": len(observations), "n_valid_sequences": len(valid), "n_valid_species": len(counts_by_species), "effective_denominator": total, "same_amino_acid_denominator": same, "amino_acid_conservation": ratio(same, total), "start_codon_conservation": ratio(exact, total), "start_compatible_fraction": ratio(startable, total), "conditional_start_conservation": ratio(exact, same) if reference_codon != "ATG" else None, "synonymous_alternative_fraction": ratio(same-exact, same) if reference_codon != "ATG" else None, "codon_counts_json": json.dumps(dict(sorted(counts.items())), sort_keys=True), "excluded_counts_json": json.dumps(dict(Counter(o["exclusion"] for o in observations if o["exclusion"])), sort_keys=True), "evaluation": "amino_acid_confounded_ATG" if reference_codon == "ATG" else "synonymous_codon_comparison"}
     return out
 
@@ -107,7 +107,7 @@ def window_data(gene, index, aligned, codons, columns, peers):
             is_initiator = index - 7 + j == 0
             summary["reference_is_annotated_initiator"] = int(is_initiator)
             if is_initiator:
-                # The annotated CDS initiator can decode as Met despite GTG/TTG.
+                # The annotated CDS initiator can decode as Met from an alternative start codon.
                 # Retain nucleotide/exact-codon metrics, omit synonymous context.
                 for name in ["amino_acid_conservation", "same_amino_acid_denominator", "conditional_start_conservation", "synonymous_alternative_fraction", "same_amino_acid_different_codon_fraction"]:
                     summary[name] = None
